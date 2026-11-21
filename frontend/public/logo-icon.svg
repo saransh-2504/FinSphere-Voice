@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="gi" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#C7F43A"/>
+      <stop offset="50%"  stop-color="#00D69B"/>
+      <stop offset="100%" stop-color="#26E6DB"/>
+    </linearGradient>
+    <radialGradient id="bgi" cx="50%" cy="50%" r="50%">
+      <stop offset="0%"   stop-color="#152118"/>
+      <stop offset="100%" stop-color="#050907"/>
+    </radialGradient>
+  </defs>
+  <circle cx="24" cy="24" r="23" fill="url(#bgi)"/>
+  <circle cx="24" cy="24" r="22" stroke="url(#gi)" stroke-width="0.8" fill="none" opacity="0.5"/>
+  <!-- S glyph compact -->
+  <path
+    d="M29 15 C29 15 20 14 18 18 C16 22 24 24 24 24 C24 24 32 26 30 30 C28 34 19 34 19 34"
+    stroke="url(#gi)"
+    stroke-width="3.5"
+    stroke-linecap="round"
+    fill="none"
+  />
+  <!-- Arrow -->
+  <line x1="30" y1="18" x2="37" y2="11" stroke="#C7F43A" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="31,11 37,11 37,17" stroke="#C7F43A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

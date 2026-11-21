@@ -1,0 +1,685 @@
+// FinSphere Voice - Database Schema
+// Design rules enforced here (see PRD section 15):
+// - All financial records are associated with a workspace.
+// - Monetary amounts are stored as BigInt minor units (paise) - never floating point.
+// - Transactions are never hard-deleted; reversal/correction preserves history.
+// - Every financial mutation has an audit reference.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum WorkspaceType {
+  BUSINESS
+  FAMILY
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  STAFF
+  MEMBER
+  VIEWER
+}
+
+enum TransactionType {
+  SALE
+  INCOME
+  EXPENSE
+  PURCHASE
+  CREDIT_GIVEN
+  REPAYMENT_RECEIVED
+  SUPPLIER_PAYMENT
+  CUSTOMER_PAYMENT
+  TRANSFER
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum TransactionStatus {
+  DRAFT
+  POSTED
+  REVERSED
+  VOIDED
+}
+
+enum TransactionSource {
+  VOICE
+  MANUAL
+  DOCUMENT
+  AGENT_APPROVED
+  API
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CARD
+  CHEQUE
+  OTHER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  FINALIZED
+  SENT
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum DocumentType {
+  RECEIPT
+  INVOICE
+  BILL
+  OTHER
+}
+
+enum DocumentExtractionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  NEEDS_REVIEW
+}
+
+enum PermissionType {
+  MICROPHONE
+  NOTIFICATIONS
+  CONTACTS
+  DOCUMENT_ACCESS
+  BACKGROUND_MONITORING
+  MESSAGING
+  EXPORT
+}
+
+enum PermissionStatus {
+  GRANTED
+  DENIED
+  REVOKED
+  NOT_REQUESTED
+}
+
+enum AgentAutonomyLevel {
+  LEVEL_0_READ_ONLY
+  LEVEL_1_SUGGEST
+  LEVEL_2_MUTATE_WITH_APPROVAL
+  LEVEL_3_EXTERNAL_WITH_APPROVAL
+}
+
+enum AgentSuggestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  COMPLETED
+  FAILED
+}
+
+enum AgentActionType {
+  MISSING_TRANSACTION_SUGGESTION
+  DUPLICATE_DETECTION
+  OVERDUE_REMINDER
+  FINANCIAL_SUMMARY
+  ANOMALY_FLAG
+  INVOICE_DRAFT
+  REMINDER_DRAFT
+}
+
+enum NotificationType {
+  REMINDER
+  AGENT_SUGGESTION
+  SYSTEM
+  SECURITY
+  BUDGET_ALERT
+}
+
+enum ReminderType {
+  DAILY_SUMMARY
+  WEEKLY_OUTSTANDING
+  OVERDUE_PAYMENT
+  EXPENSE_REVIEW
+  INVOICE_FOLLOW_UP
+  BUDGET_THRESHOLD
+}
+
+enum AuditEventCategory {
+  AUTH
+  WORKSPACE
+  TRANSACTION
+  CUSTOMER
+  SUPPLIER
+  INVOICE
+  DOCUMENT
+  AGENT
+  PERMISSION
+  SETTINGS
+  SECURITY
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id                String    @id @default(uuid())
+  email             String?   @unique
+  phone             String?   @unique
+  passwordHash      String?
+  fullName          String
+  preferredLanguage String    @default("en")
+  timezone          String    @default("Asia/Kolkata")
+  currency          String    @default("INR")
+  avatarUrl         String?
+  emailVerifiedAt   DateTime?
+  phoneVerifiedAt   DateTime?
+  isActive          Boolean   @default(true)
+  deletedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  memberships         Membership[]
+  sessions            Session[]
+  createdTransactions Transaction[]        @relation("TransactionCreatedBy")
+  agentPermissions    AgentPermission[]
+  auditEvents         AuditEvent[]
+  familyProfile       FamilyMember[]
+  notifications       Notification[]
+  conversations       Conversation[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@map("users")
+}
+
+model Session {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  deviceLabel      String?
+  revokedAt        DateTime?
+  expiresAt        DateTime
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+
+// ---------------------------------------------------------------------------
+// Workspace / tenancy
+// ---------------------------------------------------------------------------
+
+model Workspace {
+  id              String        @id @default(uuid())
+  type            WorkspaceType
+  name            String
+  businessDetails Json?
+  currency        String        @default("INR")
+  timezone        String        @default("Asia/Kolkata")
+  deletedAt       DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  memberships      Membership[]
+  customers        Customer[]
+  suppliers        Supplier[]
+  transactions     Transaction[]
+  categories       Category[]
+  invoices         Invoice[]
+  documents        Document[]
+  agentPermissions AgentPermission[]
+  agentSuggestions AgentSuggestion[]
+  agentActions     AgentAction[]
+  notifications    Notification[]
+  reminders        Reminder[]
+  auditEvents      AuditEvent[]
+  familyMembers    FamilyMember[]
+  budgets          Budget[]
+  conversations    Conversation[]
+
+  @@map("workspaces")
+}
+
+model Membership {
+  id          String         @id @default(uuid())
+  workspaceId String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        MembershipRole @default(MEMBER)
+  invitedBy   String?
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+// ---------------------------------------------------------------------------
+// Customers / Suppliers
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id                  String    @id @default(uuid())
+  workspaceId         String
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name                String
+  phone               String?
+  notes               String?
+  openingBalanceMinor BigInt    @default(0)
+  dueDate             DateTime?
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  transactions Transaction[]
+  invoices     Invoice[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, name])
+  @@map("customers")
+}
+
+model Supplier {
+  id                  String    @id @default(uuid())
+  workspaceId         String
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name                String
+  phone               String?
+  notes               String?
+  openingBalanceMinor BigInt    @default(0)
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  transactions Transaction[]
+
+  @@index([workspaceId])
+  @@map("suppliers")
+}
+
+// ---------------------------------------------------------------------------
+// Categories
+// ---------------------------------------------------------------------------
+
+model Category {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  kind        String // "income" | "expense"
+  icon        String?
+  isSystem    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  transactions Transaction[]
+
+  @@unique([workspaceId, name, kind])
+  @@map("categories")
+}
+
+// ---------------------------------------------------------------------------
+// Ledger / Transactions - the financial source of truth
+// ---------------------------------------------------------------------------
+
+model Transaction {
+  id              String            @id @default(uuid())
+  workspaceId     String
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type            TransactionType
+  status          TransactionStatus @default(POSTED)
+  amountMinor     BigInt // exact integer minor units (paise). Never floating point.
+  currency        String            @default("INR")
+  customerId      String?
+  customer        Customer?         @relation(fields: [customerId], references: [id])
+  supplierId      String?
+  supplier        Supplier?         @relation(fields: [supplierId], references: [id])
+  categoryId      String?
+  category        Category?         @relation(fields: [categoryId], references: [id])
+  paymentMethod   PaymentMethod     @default(CASH)
+  transactionDate DateTime // actual event date (resolved, user-confirmed)
+  source          TransactionSource @default(MANUAL)
+  createdById     String
+  createdBy       User              @relation("TransactionCreatedBy", fields: [createdById], references: [id])
+  note            String?
+  idempotencyKey  String?           @unique
+  reversesTxnId   String?           @unique
+  reversalOf      Transaction?      @relation("TransactionReversal", fields: [reversesTxnId], references: [id])
+  reversedBy      Transaction?      @relation("TransactionReversal")
+  voiceSessionId  String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  ledgerEntries LedgerEntry[]
+  auditEvents   AuditEvent[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, customerId])
+  @@index([workspaceId, supplierId])
+  @@index([workspaceId, transactionDate])
+  @@index([workspaceId, status])
+  @@map("transactions")
+}
+
+/// Double-entry style ledger line, for durable accounting detail and audit
+/// reconstruction independent of the Transaction summary row.
+model LedgerEntry {
+  id            String      @id @default(uuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  workspaceId   String
+  direction     String // "debit" | "credit"
+  amountMinor   BigInt
+  accountLabel  String // e.g. "cash", "customer_receivable", "expense:fuel"
+  createdAt     DateTime    @default(now())
+
+  @@index([workspaceId])
+  @@index([transactionId])
+  @@map("ledger_entries")
+}
+
+
+// ---------------------------------------------------------------------------
+// Invoices
+// ---------------------------------------------------------------------------
+
+model Invoice {
+  id            String        @id @default(uuid())
+  workspaceId   String
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customerId    String?
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  invoiceNumber String
+  status        InvoiceStatus @default(DRAFT)
+  subtotalMinor BigInt        @default(0)
+  taxMinor      BigInt        @default(0)
+  totalMinor    BigInt        @default(0)
+  dueDate       DateTime?
+  issuedDate    DateTime?
+  notes         String?
+  pdfDocumentId String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  items  InvoiceItem[]
+  source Document[]
+
+  @@unique([workspaceId, invoiceNumber])
+  @@index([workspaceId])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id              String  @id @default(uuid())
+  invoiceId       String
+  invoice         Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description     String
+  quantity        Decimal @db.Decimal(12, 3)
+  unitPriceMinor  BigInt
+  taxRateBasisPts Int     @default(0) // basis points, e.g. 1800 = 18.00%
+  lineTotalMinor  BigInt
+  sortOrder       Int     @default(0)
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+// ---------------------------------------------------------------------------
+// Documents / OCR extraction
+// ---------------------------------------------------------------------------
+
+model Document {
+  id           String       @id @default(uuid())
+  workspaceId  String
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type         DocumentType
+  storageKey   String // private object storage key, never public
+  originalName String?
+  mimeType     String?
+  sizeBytes    Int?
+  uploadedById String
+  invoiceId    String?
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id])
+  deletedAt    DateTime?
+  createdAt    DateTime     @default(now())
+
+  extraction DocumentExtraction?
+
+  @@index([workspaceId])
+  @@map("documents")
+}
+
+model DocumentExtraction {
+  id            String                   @id @default(uuid())
+  documentId    String                   @unique
+  document      Document                 @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  status        DocumentExtractionStatus @default(PENDING)
+  rawText       String?
+  extractedJson Json?
+  confidence    Json? // field-level confidence scores
+  reviewedById  String?
+  reviewedAt    DateTime?
+  errorMessage  String?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  @@map("document_extractions")
+}
+
+
+// ---------------------------------------------------------------------------
+// AI agent / permissions
+// ---------------------------------------------------------------------------
+
+model AgentPermission {
+  id            String             @id @default(uuid())
+  workspaceId   String
+  workspace     Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          PermissionType
+  status        PermissionStatus   @default(NOT_REQUESTED)
+  autonomyLevel AgentAutonomyLevel @default(LEVEL_0_READ_ONLY)
+  grantedAt     DateTime?
+  revokedAt     DateTime?
+  metadata      Json?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([workspaceId, userId, type])
+  @@index([workspaceId])
+  @@map("agent_permissions")
+}
+
+model AgentSuggestion {
+  id                String                @id @default(uuid())
+  workspaceId       String
+  workspace         Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type              AgentActionType
+  status            AgentSuggestionStatus @default(PENDING)
+  title             String
+  explanation       String
+  payload           Json // proposed action details (never auto-executed)
+  relatedCustomerId String?
+  expiresAt         DateTime?
+  decidedById       String?
+  decidedAt         DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  actions AgentAction[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@map("agent_suggestions")
+}
+
+model AgentAction {
+  id           String           @id @default(uuid())
+  workspaceId  String
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  suggestionId String?
+  suggestion   AgentSuggestion? @relation(fields: [suggestionId], references: [id])
+  type         AgentActionType
+  resultStatus String // "completed" | "failed" | "blocked"
+  approvedById String?
+  detail       Json?
+  createdAt    DateTime         @default(now())
+
+  @@index([workspaceId])
+  @@map("agent_actions")
+}
+
+
+// ---------------------------------------------------------------------------
+// Notifications / reminders
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id          String           @id @default(uuid())
+  workspaceId String
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  title       String
+  body        String
+  readAt      DateTime?
+  metadata    Json?
+  createdAt   DateTime         @default(now())
+
+  @@index([workspaceId, userId])
+  @@map("notifications")
+}
+
+model Reminder {
+  id          String       @id @default(uuid())
+  workspaceId String
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type        ReminderType
+  isEnabled   Boolean      @default(false)
+  config      Json?
+  lastRunAt   DateTime?
+  nextRunAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([workspaceId])
+  @@map("reminders")
+}
+
+// ---------------------------------------------------------------------------
+// Audit trail
+// ---------------------------------------------------------------------------
+
+model AuditEvent {
+  id            String             @id @default(uuid())
+  workspaceId   String?
+  workspace     Workspace?         @relation(fields: [workspaceId], references: [id])
+  userId        String?
+  user          User?              @relation(fields: [userId], references: [id])
+  category      AuditEventCategory
+  action        String // e.g. "transaction.created", "permission.revoked"
+  entityType    String?
+  entityId      String?
+  transactionId String?
+  transaction   Transaction?       @relation(fields: [transactionId], references: [id])
+  ipAddress     String?
+  userAgent     String?
+  before        Json?
+  after         Json?
+  createdAt     DateTime           @default(now())
+
+  @@index([workspaceId])
+  @@index([entityType, entityId])
+  @@map("audit_events")
+}
+
+
+// ---------------------------------------------------------------------------
+// Family workspace specifics
+// ---------------------------------------------------------------------------
+
+model FamilyMember {
+  id                  String    @id @default(uuid())
+  workspaceId         String
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId              String?
+  user                User?     @relation(fields: [userId], references: [id])
+  displayName         String
+  avatarUrl           String?
+  role                String    @default("member")
+  assignedBudgetMinor BigInt?
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@map("family_members")
+}
+
+model Budget {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  categoryId  String?
+  limitMinor  BigInt
+  periodStart DateTime
+  periodEnd   DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@map("budgets")
+}
+
+// ---------------------------------------------------------------------------
+// Conversation metadata (voice assistant history)
+// ---------------------------------------------------------------------------
+
+model Conversation {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  title       String?
+  messages    Json // array of {role, text, intent?, confidence?, createdAt}
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId, userId])
+  @@map("conversations")
+}

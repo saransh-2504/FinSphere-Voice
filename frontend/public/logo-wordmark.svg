@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" fill="none">
+  <defs>
+    <linearGradient id="gw" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#C7F43A"/>
+      <stop offset="50%"  stop-color="#00D69B"/>
+      <stop offset="100%" stop-color="#26E6DB"/>
+    </linearGradient>
+    <radialGradient id="bgw" cx="50%" cy="50%" r="50%">
+      <stop offset="0%"   stop-color="#152118"/>
+      <stop offset="100%" stop-color="#050907"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Icon circle -->
+  <circle cx="24" cy="24" r="23" fill="url(#bgw)"/>
+  <circle cx="24" cy="24" r="22" stroke="url(#gw)" stroke-width="0.8" fill="none" opacity="0.5"/>
+
+  <!-- S glyph -->
+  <path
+    d="M29 15 C29 15 20 14 18 18 C16 22 24 24 24 24 C24 24 32 26 30 30 C28 34 19 34 19 34"
+    stroke="url(#gw)"
+    stroke-width="3.5"
+    stroke-linecap="round"
+    fill="none"
+  />
+  <!-- Arrow -->
+  <line x1="30" y1="18" x2="37" y2="11" stroke="#C7F43A" stroke-width="2" stroke-linecap="round"/>
+  <polyline points="31,11 37,11 37,17" stroke="#C7F43A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- "Fin" text -->
+  <text x="58" y="31" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="22" font-weight="700" fill="#F4F7F3" letter-spacing="-0.5">Fin</text>
+  <!-- "Sphere" text in gradient -->
+  <text x="94" y="31" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="22" font-weight="700" fill="url(#gw)" letter-spacing="-0.5">Sphere</text>
+  <!-- "Voice" small label -->
+  <text x="59" y="43" font-family="'Inter', system-ui, sans-serif" font-size="9" font-weight="400" fill="#899A90" letter-spacing="2">VOICE</text>
+</svg>

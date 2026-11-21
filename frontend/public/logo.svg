@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <!-- Main gradient: lime → emerald → cyan -->
+    <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#C7F43A"/>
+      <stop offset="50%"  stop-color="#00D69B"/>
+      <stop offset="100%" stop-color="#26E6DB"/>
+    </linearGradient>
+    <!-- Glow filter -->
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <!-- Outer ring gradient -->
+    <linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#C7F43A" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#26E6DB" stop-opacity="0.2"/>
+    </linearGradient>
+    <!-- Background gradient -->
+    <radialGradient id="bg" cx="50%" cy="50%" r="50%">
+      <stop offset="0%"   stop-color="#152118"/>
+      <stop offset="100%" stop-color="#050907"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Background circle -->
+  <circle cx="60" cy="60" r="58" fill="url(#bg)"/>
+
+  <!-- Outer ring -->
+  <circle cx="60" cy="60" r="56" stroke="url(#g2)" stroke-width="1.2" fill="none"/>
+
+  <!-- Inner ring -->
+  <circle cx="60" cy="60" r="49" stroke="url(#g2)" stroke-width="0.6" fill="none" opacity="0.4"/>
+
+  <!-- Ring orbit dots -->
+  <circle cx="60"   cy="4"   r="2.5" fill="#C7F43A" opacity="0.8"/>
+  <circle cx="116"  cy="60"  r="2"   fill="#00D69B"  opacity="0.7"/>
+  <circle cx="60"   cy="116" r="2.5" fill="#26E6DB"  opacity="0.8"/>
+  <circle cx="4"    cy="60"  r="2"   fill="#C7F43A"  opacity="0.5"/>
+  <circle cx="96.4" cy="13.6" r="1.5" fill="#00D69B" opacity="0.5"/>
+  <circle cx="13.6" cy="96.4" r="1.5" fill="#26E6DB" opacity="0.5"/>
+
+  <!-- Waveform bars (5 bars, variable heights) -->
+  <g filter="url(#glow)" opacity="0.5">
+    <rect x="22" y="54" width="4" height="12" rx="2" fill="url(#g1)"/>
+    <rect x="29" y="48" width="4" height="24" rx="2" fill="url(#g1)"/>
+    <rect x="36" y="43" width="4" height="34" rx="2" fill="url(#g1)"/>
+    <rect x="43" y="50" width="4" height="20" rx="2" fill="url(#g1)"/>
+    <rect x="50" y="55" width="4" height="10" rx="2" fill="url(#g1)"/>
+  </g>
+
+  <!-- S glyph — large, center-dominant -->
+  <g filter="url(#glow)">
+    <path
+      d="M73 36 C73 36 55 34 50 44 C45 54 65 58 65 58 C65 58 80 62 76 73 C72 84 54 84 54 84"
+      stroke="url(#g1)"
+      stroke-width="8"
+      stroke-linecap="round"
+      fill="none"
+    />
+  </g>
+
+  <!-- Upward arrow (top-right of S) -->
+  <g filter="url(#glow)">
+    <line x1="78" y1="44" x2="92" y2="30" stroke="#C7F43A" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- Arrow head -->
+    <polyline points="80,30 92,30 92,42" stroke="#C7F43A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+
+  <!-- Small connection dots on S -->
+  <circle cx="73"  cy="36" r="3" fill="#C7F43A" opacity="0.9"/>
+  <circle cx="54"  cy="84" r="3" fill="#26E6DB" opacity="0.9"/>
+</svg>
