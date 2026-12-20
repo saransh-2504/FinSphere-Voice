@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/stores/auth-store';
-import { useMicrophoneLevels } from './use-microphone-levels';
+import { useMicrophoneLevels, type MicPermissionState } from './use-microphone-levels';
 import type { SpeechRecognitionLike, SpeechRecognitionErrorEventLike } from '@/lib/speech-recognition';
 
 export interface VoiceDraft {
@@ -231,8 +231,23 @@ export function useVoiceAssistant() {
     setTranscript('');
     setResult(null);
     setSavedTxn(null);
-    await mic.start();
-    if (mic.permission === 'denied') { setMicModal('denied'); return; }
+
+    // Check if permission is already granted (e.g. modal already called getUserMedia)
+    const existing = await mic.checkExistingPermission();
+
+    let micResult: MicPermissionState;
+    if (existing === 'granted') {
+      // Permission already open — just start mic levels for orb reactivity
+      micResult = await mic.start();
+    } else {
+      micResult = await mic.start();
+    }
+
+    if (micResult === 'denied') { setMicModal('denied'); return; }
+    if (micResult === 'unsupported') {
+      setError('Microphone not available. Use Chrome or Edge, or type below.');
+      return;
+    }
 
     const Ctor = typeof window !== 'undefined'
       ? (window.SpeechRecognition ?? window.webkitSpeechRecognition)
@@ -251,13 +266,24 @@ export function useVoiceAssistant() {
     r.continuous = false;
     recognitionRef.current = r;
 
+    // Auto-stop after 8 seconds so the user isn't stuck listening forever
+    const autoStopTimer = setTimeout(() => {
+      try { r.stop(); } catch { /* ignore */ }
+    }, 8000);
+
     r.onresult = (event) => {
       const text = Array.from(event.results).map((x) => x[0].transcript).join(' ');
       setTranscript(text);
       setDetectedLanguage(detectTranscriptLanguage(text));
+      // If we have a final result, stop immediately — don't wait for silence
+      if (event.results[event.results.length - 1]?.isFinal) {
+        clearTimeout(autoStopTimer);
+        try { r.stop(); } catch { /* ignore */ }
+      }
     };
 
     r.onend = () => {
+      clearTimeout(autoStopTimer);
       mic.stop();
       setTranscript((finalText) => {
         if (finalText.trim()) processTranscript(finalText);
@@ -266,6 +292,7 @@ export function useVoiceAssistant() {
     };
 
     r.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      clearTimeout(autoStopTimer);
       mic.stop();
       const e = event.error ?? '';
       if (e === 'not-allowed') { setMicModal('denied'); setStatus('idle'); }
@@ -274,13 +301,21 @@ export function useVoiceAssistant() {
     };
 
     setStatus('listening');
-    r.start();
+
+    try {
+      r.start();
+    } catch {
+      // SpeechRecognition can throw if already started
+      mic.stop();
+      setStatus('idle');
+      setError('Could not start voice recognition. Try tapping the orb again.');
+    }
   }, [mic, processTranscript, detectedLanguage]);
 
   useEffect(() => { startRecordingRef.current = startRecording; }, [startRecording]);
 
   const stop = useCallback(() => {
-    recognitionRef.current?.stop();
+    try { recognitionRef.current?.stop(); } catch { /* ignore */ }
     mic.stop();
     setStatus('idle');
   }, [mic]);

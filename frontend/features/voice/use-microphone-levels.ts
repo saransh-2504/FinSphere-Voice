@@ -62,10 +62,10 @@ export function useMicrophoneLevels() {
     return 'idle';
   }, []);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (): Promise<MicPermissionState> => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setPermission('unsupported');
-      return;
+      return 'unsupported';
     }
 
     setPermission('requesting');
@@ -76,7 +76,7 @@ export function useMicrophoneLevels() {
       const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) {
         setPermission('unsupported');
-        return;
+        return 'unsupported';
       }
       const audioContext: AudioContext = new AudioCtx();
       audioContextRef.current = audioContext;
@@ -97,15 +97,13 @@ export function useMicrophoneLevels() {
       tick();
 
       setPermission('granted');
+      return 'granted';
     } catch (err: unknown) {
       const name = err instanceof Error ? (err as { name?: string }).name : '';
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        setPermission('denied');
-      } else if (name === 'NotFoundError') {
-        setPermission('unsupported'); // no mic device
-      } else {
-        setPermission('denied');
-      }
+      let result: MicPermissionState = 'denied';
+      if (name === 'NotFoundError') result = 'unsupported';
+      setPermission(result);
+      return result;
     }
   }, []);
 

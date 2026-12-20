@@ -3,6 +3,7 @@
  */
 export interface SpeechRecognitionResultLike {
   0: { transcript: string };
+  isFinal: boolean;
 }
 
 export interface SpeechRecognitionEventLike extends Event {
